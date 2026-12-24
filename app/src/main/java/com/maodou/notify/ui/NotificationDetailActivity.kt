@@ -12,6 +12,7 @@ import com.maodou.notify.data.CryptoHelper
 import com.maodou.notify.data.NotificationEntity
 import com.maodou.notify.data.Result
 import com.maodou.notify.databinding.ActivityNotificationDetailBinding
+import com.maodou.notify.engine.FoldedNoticeStore
 import com.maodou.notify.listener.NotificationBridge
 import com.maodou.notify.util.ThemeHelper
 import kotlinx.coroutines.Dispatchers
@@ -88,10 +89,21 @@ class NotificationDetailActivity : AppCompatActivity() {
     private fun mark(label: Int) {
         val e = entity ?: return
         lifecycleScope.launch(Dispatchers.IO) {
-            app.database.notificationDao().setMarked(e.id, label)
+            val dao = app.database.notificationDao()
+            dao.setMarked(e.id, label)
             app.database.aiFeedbackDao().insert(
                 AiFeedback(packageName = e.packageName, textEnc = e.textEnc, label = label)
             )
+            // v1.7.27：标为正常要同时「立即恢复」——当前条改回已保留、从保护中收纳盒移除并刷新汇总，
+            // 否则用户看到汇总计数不变，会以为学习放行没生效。
+            if (label == 0) {
+                if (e.result != Result.KEPT) {
+                    dao.update(e.copy(result = Result.KEPT, filterReason = "已学习为正常通知（放行）"))
+                }
+                if (FoldedNoticeStore.remove(this@NotificationDetailActivity, e.appName, CryptoHelper.decrypt(e.titleEnc))) {
+                    NotificationBridge.showFolded(this@NotificationDetailActivity)
+                }
+            }
             app.emitAchievement(
                 com.maodou.notify.achievement.AchievementEvent(
                     key = "learn:${e.id}:${label}",
@@ -104,7 +116,7 @@ class NotificationDetailActivity : AppCompatActivity() {
                     if (label == 0) R.string.marked_normal_toast else R.string.marked_toast,
                     Toast.LENGTH_SHORT
                 ).show()
-                entity = app.database.notificationDao().getById(e.id)
+                entity = dao.getById(e.id)
                 entity?.let { render(it) }
             }
         }
@@ -112,8 +124,27 @@ class NotificationDetailActivity : AppCompatActivity() {
 
     private fun restore() {
         val e = entity ?: return
-        NotificationBridge.showRestored(this, e.id, CryptoHelper.decrypt(e.titleEnc), CryptoHelper.decrypt(e.textEnc), e.appName)
-        Toast.makeText(this, R.string.restored_toast, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = app.database.notificationDao()
+            val fb = app.database.aiFeedbackDao()
+            // v1.7.27：恢复通知 = 放行该 App 后续通知 + 当前条改回已保留 + 从收纳盒移除 + 重发可点开原 App 的通知
+            if (fb.countByPackage(e.packageName, 0) == 0 && fb.countByPackage(e.packageName, 1) == 0) {
+                fb.insert(AiFeedback(packageName = e.packageName, textEnc = e.textEnc, label = 0))
+            }
+            dao.update(e.copy(result = Result.KEPT, filterReason = "用户已恢复到通知栏"))
+            val title = CryptoHelper.decrypt(e.titleEnc)
+            val text = CryptoHelper.decrypt(e.textEnc)
+            val removed = FoldedNoticeStore.remove(this@NotificationDetailActivity, e.appName, title)
+            withContext(Dispatchers.Main) {
+                if (removed) NotificationBridge.showFolded(this@NotificationDetailActivity)
+                NotificationBridge.showRestored(
+                    this@NotificationDetailActivity, e.id, title, text, e.appName, e.packageName, e.timestamp
+                )
+                Toast.makeText(this@NotificationDetailActivity, R.string.restored_toast, Toast.LENGTH_SHORT).show()
+                entity = dao.getById(e.id)
+                entity?.let { render(it) }
+            }
+        }
     }
 
     private fun confirmDelete() {

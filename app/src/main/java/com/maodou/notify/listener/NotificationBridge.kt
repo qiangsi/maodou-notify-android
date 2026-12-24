@@ -32,11 +32,25 @@ object NotificationBridge {
         }
     }
 
-    /** FR-H4：把历史通知以本 App 名义重新发布到通知栏 */
-    fun showRestored(context: Context, id: Long, title: String, text: String, appName: String) {
+    /**
+     * FR-H4 / v1.7.27：把历史通知重新发布到通知栏。
+     * 旧实现点击只跳毛豆历史页，用户感知为「只响了一声、通知没回来」；
+     * 现在优先绑定原应用的启动 Intent，点开直接进原 App，并保留原通知时间与来源。
+     */
+    fun showRestored(
+        context: Context, id: Long, title: String, text: String,
+        appName: String, packageName: String = "", timestamp: Long = 0L
+    ) {
+        val launch: Intent? = if (packageName.isNotBlank()) {
+            try {
+                context.packageManager.getLaunchIntentForPackage(packageName)?.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            } catch (e: Exception) { null }
+        } else null
+        val openIntent = launch ?: Intent(context, MainActivity::class.java).putExtra("open_history", true)
         val openPi = PendingIntent.getActivity(
-            context, id.toInt(),
-            Intent(context, MainActivity::class.java).putExtra("open_history", true),
+            context, id.toInt(), openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(context, MaodouApp.CH_RESTORED)
@@ -44,9 +58,12 @@ object NotificationBridge {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setSubText("来源：$appName")
+            .setSubText("已恢复 · $appName")
             .setContentIntent(openPi)
             .setAutoCancel(true)
+            .setWhen(if (timestamp > 0) timestamp else System.currentTimeMillis())
+            .setShowWhen(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         nm(context).notify("restored_$id".hashCode(), n)
