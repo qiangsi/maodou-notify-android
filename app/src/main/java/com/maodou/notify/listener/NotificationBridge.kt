@@ -33,26 +33,32 @@ object NotificationBridge {
     }
 
     /**
-     * FR-H4 / v1.7.27：把历史通知重新发布到通知栏。
-     * 旧实现点击只跳毛豆历史页，用户感知为「只响了一声、通知没回来」；
-     * 现在优先绑定原应用的启动 Intent，点开直接进原 App，并保留原通知时间与来源。
+     * FR-H4 / v1.7.28：把历史通知重新发布到通知栏。
+     * 旧实现点击只跳毛豆历史页（或原 App 启动页），「内容下载管理器」这类系统 App 没有启动页，
+     * 用户点进去仍是毛豆历史页，感知为「只响了一声、没恢复」。
+     * 现在优先绑定拦截时保存的原通知 contentIntent，点开直达原通知的目标（如 APK 安装页）；
+     * 仅当原 Intent 不可用（如 App 重启前未记录）才降级到原 App 启动页 / 毛豆历史页。
      */
     fun showRestored(
         context: Context, id: Long, title: String, text: String,
-        appName: String, packageName: String = "", timestamp: Long = 0L
+        appName: String, packageName: String = "", timestamp: Long = 0L,
+        sysKey: String? = ""
     ) {
-        val launch: Intent? = if (packageName.isNotBlank()) {
-            try {
-                context.packageManager.getLaunchIntentForPackage(packageName)?.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            } catch (e: Exception) { null }
-        } else null
-        val openIntent = launch ?: Intent(context, MainActivity::class.java).putExtra("open_history", true)
-        val openPi = PendingIntent.getActivity(
-            context, id.toInt(), openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val originalPi = com.maodou.notify.util.RestoredIntentStore.get(sysKey)
+        val openPi: PendingIntent = originalPi ?: run {
+            val launch: Intent? = if (packageName.isNotBlank()) {
+                try {
+                    context.packageManager.getLaunchIntentForPackage(packageName)?.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                } catch (e: Exception) { null }
+            } else null
+            val openIntent = launch ?: Intent(context, MainActivity::class.java).putExtra("open_history", true)
+            PendingIntent.getActivity(
+                context, id.toInt(), openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
         val n = NotificationCompat.Builder(context, MaodouApp.CH_RESTORED)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(title)

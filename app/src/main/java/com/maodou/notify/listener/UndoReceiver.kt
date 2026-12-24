@@ -29,7 +29,8 @@ class UndoReceiver : BroadcastReceiver() {
                         CryptoHelper.decrypt(entity.textEnc),
                         entity.appName,
                         entity.packageName,
-                        entity.timestamp
+                        entity.timestamp,
+                        entity.sysKey
                     )
                     app.database.notificationDao().update(entity.copy(result = Result.KEPT, filterReason = "用户撤销恢复"))
                 }

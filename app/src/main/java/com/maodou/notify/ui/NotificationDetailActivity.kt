@@ -138,11 +138,12 @@ class NotificationDetailActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 if (removed) NotificationBridge.showFolded(this@NotificationDetailActivity)
                 NotificationBridge.showRestored(
-                    this@NotificationDetailActivity, e.id, title, text, e.appName, e.packageName, e.timestamp
+                    this@NotificationDetailActivity, e.id, title, text,
+                    e.appName, e.packageName, e.timestamp, e.sysKey
                 )
                 Toast.makeText(this@NotificationDetailActivity, R.string.restored_toast, Toast.LENGTH_SHORT).show()
-                entity = dao.getById(e.id)
-                entity?.let { render(it) }
+                entity = e.copy(result = Result.KEPT, filterReason = "用户已恢复到通知栏")
+                render(entity!!)
             }
         }
     }
