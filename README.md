@@ -5,7 +5,7 @@
 > **双版本边界**：本仓库是**带成就系统**的「毛豆通知」（`com.maodou.notify`），包含成就定义、进度记录、达成判定与「成就」展示入口。无成就的轻量独立版是「小豆通知」（`com.xiaodou.notify`，仓库 https://github.com/qiangsi/xiaodou-notify-android ），通知核心能力完全一致，两者可同时安装、数据互不干扰。两版目录结构与功能边界详见工作区根目录的 `两版本拆分说明.md`。
 
 - **技术栈**：Kotlin + Jetpack Room + Material 3 + 协程 + ViewBinding
-- **版本**：**v1.7.36**（versionCode 55）· 验收返工：同 key 仅同 postTime 去重、普通短信收纳豁免，补齐恢复/推迟/Webhook/摘要/消除复核残留 · 最低 Android 8.0（API 26），目标 Android 15（API 35）
+- **版本**：**v1.7.37**（versionCode 56）· 验收残留清零：同 key 同 postTime 内容变化改为更新重过滤、版本号入仓并加推送校验、推迟提醒同步落盘与 requestCode 撞号修复、补服务顺序与 DAO SQL 契约单测 · 最低 Android 8.0（API 26），目标 Android 15（API 35）
 - **隐私**：通知内容 AES-256-GCM 加密存本地（密钥在 Android Keystore），零上传；唯一外发通道是用户显式配置的 Webhook
 - **构建**：JDK 17 + Gradle 8.14 + Android SDK 35，`gradle assembleRelease` 已真实编译通过（BUILD SUCCESSFUL）
 - **开源说明**：本项目自 v1.6.1 起采用 **open-core** 模式——功能代码开源，**离线 Pro 授权内核与签发密钥不开源**。公开仓库中的 `ProHelper.kt` 为社区占位实现（校验恒不通过），因此 clone 编译出的是完整免费版，但无法激活 Pro；需要 Pro 请使用官方发布包并向开发者索取激活码。授权密钥在官方构建时由本机私有配置注入，不进入版本库。
@@ -23,13 +23,20 @@
 - **组件**：搜索框与输入框为 14dp 圆角描边样式；筛选为 34dp 胶囊（选中=品牌浅底+品牌字，未选=白底+发丝边）；开关选中=品牌轨+白滑块，未选=浅灰轨+白滑块；危险操作为浅红底红字。
 - **弹窗**：统一走 `ThemeOverlay.Maodou.Dialog`，表面色与页面一致，单选点为主色，不再出现 Material 默认的偏色底。
 
-## 判定口径（v1.7.36 / v1.0.36）
+## 判定口径（v1.7.37 / v1.0.37）
 - **授权通知**：只有 `NoticePolicy.AUTH_PACKAGES` 精确包名表与 `com.google.android.gms.` 子模块前缀下的通知，命中授权关键词才升级为 `auth` 保护类别。未列入的银行/第三方授权通知按普通通知处理，可能被收纳盒收起但不会静默丢弃；可在详情页点「标为正常」加入白名单。
 - **短信**：默认短信应用与已知 ROM 短信包名精确表内才走营销判定；普通短信豁免收纳模式（默认收纳开启也不会折叠），仍受用户自定义规则约束，规则之后、AI 之前放行；诊断只在实际放行时记「正常提醒」。
 - **学习放行**：30 天窗口内该 App「正常」标注严格多于「骚扰」、且最近一次标注为「正常」才放行；标骚扰或标注过期立即失效。
 - **AI 阈值**：下限 50，不能拖到 0；离线打分模型按标注时间衰减并缓存复用。
 
 ## 更新记录
+
+### v1.7.37 · 验收残留清零：版本号入仓、同 postTime 内容更新、推迟落盘与 requestCode（2026-12-25）
+- 版本号进仓库：公开仓库用的社区版 `build.gradle.kts` 占位文件之前仍写 54 / 1.7.35，与发布包 55 / 1.7.36 对不上；现两处同步为 56 / v1.7.37，推送脚本在推送前比对占位与工程版本，不一致直接中止推送。
+- 同 key + 同 postTime 但内容已更新：跳过必须同时满足「同 key + 同 postTime + 标题/正文一致」（`DedupePolicy.decide(sameKeySamePostTime, sameContent, sameKeyExists)`，解密后比对，`contentEquals`）；App 原地刷新通知不再被当重复回调丢弃，改为更新旧记录并重走完整过滤；断连补扫同口径，内容变了同样补录更新。
+- 推迟提醒登记改同步 `commit()` 落盘，登记后立刻被杀也不丢条目，落盘失败写诊断与日志；闹钟 `PendingIntent` 的 requestCode 改用完整通知 id，不再 `id and 0xFFFF`（id 超过 65535 后撞号会互相覆盖闹钟）；到点触发找不到登记条目时写诊断，不再静默返回。
+- 新增 `V1037RegressionTest`（6 个）：除纯策略外，直接读源码锁定 `NotificationMonitorService` 的流水线阶段先后与去重调用形态、`Daos.kt` 去重查询的真实 SQL（同 key+postTime、无 OR 放宽、旧 `findIdForRemoved` 已删除）、`SnoozeScheduler` 的同步落盘与 requestCode 写法、`SnoozePlan.requestCode` 70000 个 id 不撞号。单测 22 → 28 个。
+- 静音铁律不变。versionCode 56，可覆盖安装，数据不丢。
 
 ### v1.7.36 · 验收返工：修复同 key 去重与普通短信收纳回归，补齐残留（2026-12-25）
 - 同 key 去重回归修复：落库去重只认「同 sysKey + 同 postTime」；同 key 但 postTime 变化改为原地更新旧记录（保留 id、清掉上次结果/标注/移除原因）并重新走完过滤流水线，复用固定通知 id 的 App 不再在历史保留期内被永久吞掉；迟到的旧回调（postTime 早于库中版本）直接丢弃。抽出纯 Kotlin `DedupePolicy` 并补单测。
