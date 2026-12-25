@@ -15,8 +15,8 @@ android {
         applicationId = "com.maodou.notify"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "1.7.29"
+        versionCode = 49
+        versionName = "1.7.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
