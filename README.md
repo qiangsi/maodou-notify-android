@@ -5,7 +5,7 @@
 > **双版本边界**：本仓库是**带成就系统**的「毛豆通知」（`com.maodou.notify`），包含成就定义、进度记录、达成判定与「成就」展示入口。无成就的轻量独立版是「小豆通知」（`com.xiaodou.notify`，仓库 https://github.com/qiangsi/xiaodou-notify-android ），通知核心能力完全一致，两者可同时安装、数据互不干扰。两版目录结构与功能边界详见工作区根目录的 `两版本拆分说明.md`。
 
 - **技术栈**：Kotlin + Jetpack Room + Material 3 + 协程 + ViewBinding
-- **版本**：**v1.7.31**（versionCode 50）· 标记为正常即加入用户白名单、该应用后续通知一律不过滤 · 最低 Android 8.0（API 26），目标 Android 15（API 35）
+- **版本**：**v1.7.32**（versionCode 51）· 判定优先级统一、消除/恢复实查、应用锁与隐私加固 · 最低 Android 8.0（API 26），目标 Android 15（API 35）
 - **隐私**：通知内容 AES-256-GCM 加密存本地（密钥在 Android Keystore），零上传；唯一外发通道是用户显式配置的 Webhook
 - **构建**：JDK 17 + Gradle 8.14 + Android SDK 35，`gradle assembleRelease` 已真实编译通过（BUILD SUCCESSFUL）
 - **开源说明**：本项目自 v1.6.1 起采用 **open-core** 模式——功能代码开源，**离线 Pro 授权内核与签发密钥不开源**。公开仓库中的 `ProHelper.kt` 为社区占位实现（校验恒不通过），因此 clone 编译出的是完整免费版，但无法激活 Pro；需要 Pro 请使用官方发布包并向开发者索取激活码。授权密钥在官方构建时由本机私有配置注入，不进入版本库。
@@ -24,6 +24,11 @@
 - **弹窗**：统一走 `ThemeOverlay.Maodou.Dialog`，表面色与页面一致，单选点为主色，不再出现 Material 默认的偏色底。
 
 ## 更新记录
+
+### v1.7.32 · 判定优先级统一、消除/恢复实查、应用锁与隐私加固（2026-12-25）
+- 依据只读审查报告修复 P0 全部 + P1 安全项：全局 `NoticePolicy` 豁免表、KEEP 规则前置、暂停语义统一、营销短信误杀纠偏；消除/恢复 `activeNotifications` 实查杜绝假成功；监听重绑限频与连接补扫；历史页 DAO 分页 + SQL 筛选 + 流式导出；新增 JVM 单测、Room schema 导出与迁移测试、GitHub Actions CI。
+- 安全加固：应用锁冷启动必验与敏感设置重验、PIN/安全问题限流 + PBKDF2 + 换盐 + 答案遮罩、加密降级告知与自动回迁、自愈不删密钥、备份全排除、收纳盒标题加密、导入 Webhook 默认禁用且校验 https 目的地、恢复通知锁屏 PRIVATE。
+- 静音铁律不变。versionCode 51，可覆盖安装，数据不丢。
 
 ### v1.7.31 · 标记为正常即加入白名单、不过滤（2026-12-25）
 - 在通知详情页点「标记为正常」现在直接把该应用加入独立的用户白名单（持久化，与排除应用/情景模式分离）；该应用后续所有通知只加密落库，穿透营销短信、睡眠静默、收纳模式、智能静音、规则与 AI，一律不过滤。

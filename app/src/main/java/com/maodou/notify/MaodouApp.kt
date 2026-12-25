@@ -16,6 +16,7 @@ import com.maodou.notify.util.AppLockGuard
 import com.maodou.notify.util.Prefs
 import com.maodou.notify.util.PerfTracer
 import com.maodou.notify.util.ThemeHelper
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,7 +26,16 @@ import kotlinx.coroutines.withContext
 class MaodouApp : Application() {
 
     /** 应用级作用域，用于后台保存通知等无需绑定 UI 生命周期的任务 */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
+            // v1.7.32：未捕获异常落诊断，绝不默默崩进程
+            try {
+                com.maodou.notify.util.DiagnosticProbe.onBackgroundError(
+                    "${t.javaClass.simpleName}: ${t.message ?: ""}"
+                )
+            } catch (ignored: Exception) { }
+        }
+    )
 
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
     val prefs: Prefs by lazy { Prefs(this) }
@@ -81,6 +91,13 @@ class MaodouApp : Application() {
 
         // 首次安装种入开箱即用的默认规则：不这样做的话，新用户装上看不到任何拦截效果
         seedDefaultRulesIfNeeded()
+
+        // v1.7.32：Keystore 恢复后自动回迁降级密文并清除兜底密钥
+        appScope.launch {
+            try {
+                com.maodou.notify.data.CryptoHelper.migrateFallbackIfNeeded(this@MaodouApp)
+            } catch (e: Exception) { }
+        }
 
         // 成就：写入内置配置并按真实数据校准一次（覆盖老用户升级、事件漏投、数据清理）
         appScope.launch {

@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AchievementEventEntity::class
     ],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
