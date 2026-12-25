@@ -72,6 +72,15 @@ class MaodouApp : Application() {
             try { com.maodou.notify.listener.NotificationBridge.showFolded(this@MaodouApp) } catch (e: Exception) { }
         }
 
+        // v1.7.36：按持久化条目重新下发「推迟提醒」系统闹钟（进程被杀/手机重启后都不再丢）
+        appScope.launch {
+            try {
+                com.maodou.notify.engine.SnoozeScheduler.rescheduleAll(this@MaodouApp)
+            } catch (e: Exception) {
+                com.maodou.notify.util.DiagnosticProbe.onBackgroundError("推迟提醒恢复调度失败：${e.javaClass.simpleName}")
+            }
+        }
+
         // FR-E5：全局应用锁（所有页面统一拦截，退后台/锁屏即上锁）
         AppLockGuard.install(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
