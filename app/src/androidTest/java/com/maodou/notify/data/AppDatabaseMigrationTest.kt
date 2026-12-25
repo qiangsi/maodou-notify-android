@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 import java.io.File
 
 /**
@@ -60,7 +61,7 @@ class AppDatabaseMigrationTest {
             .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .build()
         try {
-            val count = db.notificationDao().countAll()
+            val count = runBlocking { db.notificationDao().countAll() }
             assertEquals(1, count)
             val cols = db.query("PRAGMA table_info(notifications)", null)
             cols.use { c ->
